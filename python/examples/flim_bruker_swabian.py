@@ -71,13 +71,13 @@ pixel_stop = tcspc.CustomEvent(
 reset = tcspc.CustomEvent("reset_event")
 
 
-def build_graph(args: argparse.Namespace) -> tcspc.Graph:
+def build_graph(settings: argparse.Namespace) -> tcspc.Graph:
     g = tcspc.Graph()
     g.add_chain(
         nodes=(
             _source_events(),
-            _process_events(args),
-            _generate_histograms(args),
+            _process_events(settings),
+            _generate_histograms(settings),
         )
     )
     return g
@@ -114,7 +114,7 @@ def _source_events() -> tcspc.Subgraph:
     )
 
 
-def _process_events(args: argparse.Namespace) -> tcspc.Subgraph:
+def _process_events(settings: argparse.Namespace) -> tcspc.Subgraph:
     """Processes the decoded Swabian tag events into histogram bin increments.
 
     Note that sync events, photon events, and pixel marker events must all be processed differently.
@@ -146,12 +146,8 @@ def _process_events(args: argparse.Namespace) -> tcspc.Subgraph:
             tcspc.DetectionEvent(numtraits),
             broadcast_event_types=(tcspc.TimeReachedEvent(numtraits),),
             router=tcspc.ChannelRouter(
-                channel_indices={
-                    args.sync_channel: 0,
-                    args.photon_channels[0]: 1,
-                    args.photon_channels[1]: 1,
-                    args.pixel_marker_channel: 2,
-                }
+                channel_indices=tcspc.Param("routing_indices"),
+                arity=4,
             ),
             outputs=3,
         ),
@@ -160,16 +156,17 @@ def _process_events(args: argparse.Namespace) -> tcspc.Subgraph:
     # Process sync channel
     g.add_chain(
         upstream=("route", "output-0"),
-        nodes=(("sync_processed", tcspc.Delay(args.sync_delay)),),
+        nodes=(("sync_processed", tcspc.Delay(tcspc.Param("sync_delay"))),),
     )
     # Process photon channel
     g.add_chain(
         upstream=("route", "output-1"),
         nodes=(
             tcspc.PairOneBetween(
-                start_channel=args.photon_channels[0],
-                stop_channels=(args.photon_channels[1],),
-                time_window=args.max_photon_pulse_width,
+                start_channel=tcspc.Param("photon_start_channel"),
+                # NOTE This currently must be a Sequence[int]
+                stop_channels=(settings.photon_channels[1],),
+                time_window=tcspc.Param("max_photon_pulse_width"),
                 numeric_traits=numtraits,
             ),
             tcspc.Select(
@@ -180,7 +177,11 @@ def _process_events(args: argparse.Namespace) -> tcspc.Subgraph:
             tcspc.RemoveTimeCorrelation(numeric_traits=numtraits),
             (
                 "photon_processed",
-                tcspc.RecoverOrder(time_window=args.max_photon_pulse_width),
+                # FIXME: should be tcspc.Param("max_photon_pulse_width"), but
+                # the graph currently rejects the same param name in two nodes.
+                tcspc.RecoverOrder(
+                    time_window=settings.max_photon_pulse_width
+                ),
             ),
         ),
     )
@@ -197,7 +198,9 @@ def _process_events(args: argparse.Namespace) -> tcspc.Subgraph:
             tcspc.Generate(
                 trigger_event_type=pixel_start,
                 output_event_type=pixel_stop,
-                generator=tcspc.OneShotTimingGenerator(delay=args.pixel_time),
+                generator=tcspc.OneShotTimingGenerator(
+                    delay=tcspc.Param("pixel_time")
+                ),
             ),
             tcspc.CheckAlternating(pixel_start, pixel_stop),
             (
@@ -227,9 +230,10 @@ def _process_events(args: argparse.Namespace) -> tcspc.Subgraph:
         upstream="merge-1",
         nodes=(
             tcspc.PairAllBetween(
-                start_channel=args.sync_channel,
-                stop_channels=(args.photon_channels[1],),
-                time_window=args.max_diff_time,
+                start_channel=tcspc.Param("sync_channel"),
+                # NOTE This currently must be a Sequence[int]
+                stop_channels=(settings.photon_channels[1],),
+                time_window=tcspc.Param("max_diff_time"),
                 numeric_traits=numtraits,
             ),
             tcspc.Select(
@@ -277,8 +281,8 @@ def _generate_histograms(settings: argparse.Namespace) -> tcspc.Subgraph:
         tcspc.MapToBins(
             tcspc.LinearBinMapper(
                 offset=0,
-                bin_width=settings.bin_width,
-                max_bin_index=settings.bin_count - 1,
+                bin_width=tcspc.Param("bin_width"),
+                max_bin_index=tcspc.Param("bin_count_minus_one"),
             )
         ),
         tcspc.ClusterBinIncrements(
@@ -296,8 +300,8 @@ def _generate_histograms(settings: argparse.Namespace) -> tcspc.Subgraph:
             [
                 tcspc.Append(reset.value()),
                 tcspc.ScanHistograms(
-                    num_elements=settings.width * settings.height,
-                    num_bins=settings.bin_count,
+                    num_elements=tcspc.Param("num_pixels"),
+                    num_bins=tcspc.Param("bin_count"),
                     max_per_bin=65535,
                     reset_event_type=reset,
                     emit_concluding=True,
@@ -317,8 +321,8 @@ def _generate_histograms(settings: argparse.Namespace) -> tcspc.Subgraph:
         nodes.extend(
             [
                 tcspc.ScanHistograms(
-                    num_elements=settings.width * settings.height,
-                    num_bins=settings.bin_count,
+                    num_elements=tcspc.Param("num_pixels"),
+                    num_bins=tcspc.Param("bin_count"),
                     max_per_bin=65535,
                     clear_every_scan=True,
                     numeric_traits=numtraits,
@@ -461,6 +465,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+def _execution_params(args: argparse.Namespace) -> dict:
+    return {
+        "num_pixels": args.width * args.height,
+        "sync_channel": args.sync_channel,
+        "routing_indices": {
+            args.sync_channel: 0,
+            args.photon_channels[0]: 1,
+            args.photon_channels[1]: 1,
+            args.pixel_marker_channel: 2,
+        },
+        "photon_start_channel": args.photon_channels[0],
+        "filename": args.input_file,
+        "sync_delay": args.sync_delay,
+        "max_photon_pulse_width": args.max_photon_pulse_width,
+        "pixel_time": args.pixel_time,
+        "max_diff_time": args.max_diff_time,
+        "bin_width": args.bin_width,
+        "bin_count": args.bin_count,
+        "bin_count_minus_one": args.bin_count - 1,
+    }
+
+
 def _unlink_if_empty(path: str) -> None:
     # Don't leave empty output file if nothing was written
     try:
@@ -498,7 +524,7 @@ def run(args: argparse.Namespace) -> int:
         cg = tcspc.CompiledGraph(g)
         dump_ctx = tcspc.ExecutionContext(
             cg,
-            {"filename": args.input_file},
+            _execution_params(args),
             (_BinFileSink(io.BytesIO()),),
         )
         print(dump_ctx.cpp_to_graphviz())
@@ -528,9 +554,7 @@ def run(args: argparse.Namespace) -> int:
         with out_file:
             ctx = tcspc.ExecutionContext(
                 cg,
-                {
-                    "filename": args.input_file,
-                },
+                _execution_params(args),
                 (_BinFileSink(out_file),),
             )
 
