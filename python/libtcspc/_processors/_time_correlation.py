@@ -17,7 +17,7 @@ from .._cpp_utils import (
 from .._events import EventType
 from .._node import _RelayNode, _TypePreservingRelayNode
 from .._numeric_traits import NumericTraits
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._common import (
     _double_expr,
     _make_type_list,
@@ -79,7 +79,7 @@ class RecoverOrder(_TypePreservingRelayNode):
 
     def __init__(
         self,
-        time_window: int | Param[int],
+        time_window: int | Param[int] | ParamArith[int],
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         self._time_window = time_window
@@ -89,9 +89,9 @@ class RecoverOrder(_TypePreservingRelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._time_window, Param):
-            return ((self._time_window, _int64_type),)
-        return ()
+        return tuple(
+            (p, _int64_type) for p in _iter_leaf_params(self._time_window)
+        )
 
     @override
     def _relay_map_event_set(
@@ -109,6 +109,13 @@ class RecoverOrder(_TypePreservingRelayNode):
         abstime_t = f"{self._numeric_traits._cpp_type_name()}::abstime_type"
         if isinstance(self._time_window, Param):
             value_expr = f"{gencontext.params_varname}.{self._time_window._cpp_identifier()}"
+        elif isinstance(self._time_window, ParamArith):
+            pv = gencontext.params_varname
+            value_expr = self._time_window._cpp_expression(
+                lambda x: f"{pv}.{x._cpp_identifier()}"
+                if isinstance(x, Param)
+                else f"tcspc::i64{{{x}LL}}"
+            )
         else:
             value_expr = f"tcspc::i64{{{self._time_window}LL}}"
         event_list = _make_type_list(self._sorted_events)
@@ -215,7 +222,7 @@ class TimeCorrelateAtFraction(_TimeCorrelate):
 
     def __init__(
         self,
-        fraction: float | Param[float],
+        fraction: float | Param[float] | ParamArith[float],
         use_start_channel: bool = False,
         numeric_traits: NumericTraits | None = None,
     ) -> None:
@@ -225,9 +232,10 @@ class TimeCorrelateAtFraction(_TimeCorrelate):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._fraction, Param):
-            return ((self._fraction, _CppTypeName("double")),)
-        return ()
+        return tuple(
+            (p, _CppTypeName("double"))
+            for p in _iter_leaf_params(self._fraction)
+        )
 
     @override
     def _relay_cpp_expression(

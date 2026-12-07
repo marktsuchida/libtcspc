@@ -22,7 +22,7 @@ from .._cpp_utils import (
 )
 from .._events import EventType
 from .._node import Node, _RelayNode
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._common import (
     _bucket_source_or_default,
     _check_events_subset_of,
@@ -169,15 +169,13 @@ class Acquire(_RelayNode):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._reader, Param):
-            params.append(
-                (
-                    self._reader,
-                    _acquisition_reader_param_type(self._event_type),
-                )
-            )
-        if isinstance(self._batch_size, Param):
-            params.append((self._batch_size, _size_type))
+        params.extend(
+            (p, _acquisition_reader_param_type(self._event_type))
+            for p in _iter_leaf_params(self._reader)
+        )
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._batch_size)
+        )
         params.extend(self._bucket_source._parameters())
         return params
 
@@ -319,15 +317,13 @@ class AcquireFullBuckets(Node):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._reader, Param):
-            params.append(
-                (
-                    self._reader,
-                    _acquisition_reader_param_type(self._event_type),
-                )
-            )
-        if isinstance(self._batch_size, Param):
-            params.append((self._batch_size, _size_type))
+        params.extend(
+            (p, _acquisition_reader_param_type(self._event_type))
+            for p in _iter_leaf_params(self._reader)
+        )
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._batch_size)
+        )
         params.extend(self._bucket_source._parameters())
         return params
 
@@ -523,7 +519,7 @@ class CopyToFullBuckets(Node):
         self,
         element_type: EventType,
         buffer_provider: BucketSource | Param[PyBucketSource] | None = None,
-        batch_size: int | Param[int] | None = None,
+        batch_size: int | Param[int] | ParamArith[int] | None = None,
     ) -> None:
         super().__init__(output=("live", "batch"))
         self._element_type = element_type
@@ -536,8 +532,9 @@ class CopyToFullBuckets(Node):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._batch_size, Param):
-            params.append((self._batch_size, _size_type))
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._batch_size)
+        )
         params.extend(self._bucket_source._parameters())
         return params
 

@@ -16,7 +16,7 @@ from .._cpp_utils import (
 from .._events import EventType
 from .._node import _RelayNode
 from .._numeric_traits import NumericTraits
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._common import (
     _cast_int_expr,
     _with_event_added,
@@ -32,7 +32,7 @@ class _Pair(_RelayNode):
         self,
         start_channel: int | Param[int],
         stop_channels: Sequence[int],
-        time_window: int | Param[int],
+        time_window: int | Param[int] | ParamArith[int],
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         self._start_channel = start_channel
@@ -46,14 +46,14 @@ class _Pair(_RelayNode):
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         nt = self._numeric_traits._cpp_type_name()
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._start_channel, Param):
-            params.append(
-                (self._start_channel, _CppTypeName(f"{nt}::channel_type"))
-            )
-        if isinstance(self._time_window, Param):
-            params.append(
-                (self._time_window, _CppTypeName(f"{nt}::abstime_type"))
-            )
+        params.extend(
+            (p, _CppTypeName(f"{nt}::channel_type"))
+            for p in _iter_leaf_params(self._start_channel)
+        )
+        params.extend(
+            (p, _CppTypeName(f"{nt}::abstime_type"))
+            for p in _iter_leaf_params(self._time_window)
+        )
         return params
 
     @override

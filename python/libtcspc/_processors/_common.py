@@ -16,7 +16,7 @@ from .._cpp_utils import (
     _CppTypeName,
 )
 from .._events import EventType
-from .._param import Param
+from .._param import Param, ParamArith
 
 
 def _check_events_subset_of(
@@ -68,20 +68,34 @@ def _with_event_added(
 
 
 def _double_expr(
-    gencontext: _CodeGenerationContext, v: float | Param[float]
+    gencontext: _CodeGenerationContext,
+    v: float | Param[float] | ParamArith[float],
 ) -> str:
     if isinstance(v, Param):
         return f"{gencontext.params_varname}.{v._cpp_identifier()}"
+    if isinstance(v, ParamArith):
+        pv = gencontext.params_varname
+        return v._cpp_expression(
+            lambda x: f"{pv}.{x._cpp_identifier()}"
+            if isinstance(x, Param)
+            else repr(float(x))
+        )
     return repr(float(v))
 
 
 def _cast_int_expr(
     gencontext: _CodeGenerationContext,
-    v: int | Param[int],
+    v: int | Param[int] | ParamArith[int],
     cpp_type: str,
 ) -> str:
     if isinstance(v, Param):
         inner = f"{gencontext.params_varname}.{v._cpp_identifier()}"
+    elif isinstance(v, ParamArith):
+        inner = v._cpp_expression(
+            lambda x: f"{gencontext.params_varname}.{x._cpp_identifier()}"
+            if isinstance(x, Param)
+            else str(x)
+        )
     else:
         inner = str(v)
     return f"static_cast<{cpp_type}>({inner})"

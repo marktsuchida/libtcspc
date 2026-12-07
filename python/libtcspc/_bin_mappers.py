@@ -11,7 +11,7 @@ from ._access import AccessTag, _AccessorSpec, _UniqueBinMapperAccessorSpec
 from ._codegen import _CodeGenerationContext
 from ._cpp_utils import _CppExpression, _CppTypeName
 from ._numeric_traits import NumericTraits
-from ._param import Param, _Parameterized
+from ._param import Param, ParamArith, _iter_leaf_params, _Parameterized
 
 
 class BinMapper(_Parameterized):
@@ -111,9 +111,9 @@ class LinearBinMapper(BinMapper):
 
     def __init__(
         self,
-        offset: int | Param[int],
-        bin_width: int | Param[int],
-        max_bin_index: int | Param[int],
+        offset: int | Param[int] | ParamArith[int],
+        bin_width: int | Param[int] | ParamArith[int],
+        max_bin_index: int | Param[int] | ParamArith[int],
         clamp: bool = False,
         numeric_traits: NumericTraits | None = None,
     ) -> None:
@@ -129,12 +129,9 @@ class LinearBinMapper(BinMapper):
         dpt = _CppTypeName(f"{nt}::datapoint_type")
         bit = _CppTypeName(f"{nt}::bin_index_type")
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._offset, Param):
-            params.append((self._offset, dpt))
-        if isinstance(self._bin_width, Param):
-            params.append((self._bin_width, dpt))
-        if isinstance(self._max_bin_index, Param):
-            params.append((self._max_bin_index, bit))
+        params.extend((p, dpt) for p in _iter_leaf_params(self._offset))
+        params.extend((p, dpt) for p in _iter_leaf_params(self._bin_width))
+        params.extend((p, bit) for p in _iter_leaf_params(self._max_bin_index))
         return params
 
     @override
@@ -145,9 +142,16 @@ class LinearBinMapper(BinMapper):
         dpt = f"{nt}::datapoint_type"
         bit = f"{nt}::bin_index_type"
 
-        def value(v: int | Param[int]) -> str:
+        def value(v: int | Param[int] | ParamArith[int]) -> str:
             if isinstance(v, Param):
                 return f"{gencontext.params_varname}.{v._cpp_identifier()}"
+            if isinstance(v, ParamArith):
+                pv = gencontext.params_varname
+                return v._cpp_expression(
+                    lambda x: f"{pv}.{x._cpp_identifier()}"
+                    if isinstance(x, Param)
+                    else str(x)
+                )
             return str(v)
 
         clamp = "true" if self._clamp else "false"
@@ -192,7 +196,7 @@ class UniqueBinMapper(BinMapper):
     def __init__(
         self,
         access_tag: AccessTag,
-        max_bin_index: int | Param[int],
+        max_bin_index: int | Param[int] | ParamArith[int],
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         self._access_tag = access_tag
@@ -205,12 +209,10 @@ class UniqueBinMapper(BinMapper):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._max_bin_index, Param):
-            bit = _CppTypeName(
-                f"{self._numeric_traits._cpp_type_name()}::bin_index_type"
-            )
-            return ((self._max_bin_index, bit),)
-        return ()
+        bit = _CppTypeName(
+            f"{self._numeric_traits._cpp_type_name()}::bin_index_type"
+        )
+        return tuple((p, bit) for p in _iter_leaf_params(self._max_bin_index))
 
     @override
     def _cpp_expression(
@@ -220,6 +222,13 @@ class UniqueBinMapper(BinMapper):
         bit = f"{nt}::bin_index_type"
         if isinstance(self._max_bin_index, Param):
             value = f"{gencontext.params_varname}.{self._max_bin_index._cpp_identifier()}"
+        elif isinstance(self._max_bin_index, ParamArith):
+            pv = gencontext.params_varname
+            value = self._max_bin_index._cpp_expression(
+                lambda x: f"{pv}.{x._cpp_identifier()}"
+                if isinstance(x, Param)
+                else str(x)
+            )
         else:
             value = str(self._max_bin_index)
         tracker = gencontext.tracker_expression(

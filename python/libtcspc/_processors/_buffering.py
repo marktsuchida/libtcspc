@@ -17,7 +17,7 @@ from .._cpp_utils import (
 )
 from .._events import EventType
 from .._node import _RelayNode
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._common import (
     _check_events_subset_of,
 )
@@ -59,16 +59,18 @@ class ProcessInBatches(_RelayNode):
     """
 
     def __init__(
-        self, event_type: EventType, batch_size: int | Param[int]
+        self,
+        event_type: EventType,
+        batch_size: int | Param[int] | ParamArith[int],
     ) -> None:
         self._event_type = event_type
         self._batch_size = batch_size
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._batch_size, Param):
-            return ((self._batch_size, _size_type),)
-        return ()
+        return tuple(
+            (p, _size_type) for p in _iter_leaf_params(self._batch_size)
+        )
 
     @override
     def _relay_map_event_set(
@@ -146,7 +148,7 @@ class Buffer(_RelayNode):
     def __init__(
         self,
         event_type: EventType,
-        threshold: int | Param[int],
+        threshold: int | Param[int] | ParamArith[int],
         access_tag: AccessTag,
     ) -> None:
         self._event_type = event_type
@@ -155,9 +157,9 @@ class Buffer(_RelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._threshold, Param):
-            return ((self._threshold, _size_type),)
-        return ()
+        return tuple(
+            (p, _size_type) for p in _iter_leaf_params(self._threshold)
+        )
 
     @override
     def _accesses(self) -> Sequence[tuple[AccessTag, _AccessorSpec]]:
@@ -251,8 +253,8 @@ class RealTimeBuffer(_RelayNode):
     def __init__(
         self,
         event_type: EventType,
-        threshold: int | Param[int],
-        latency_limit: int | Param[int],
+        threshold: int | Param[int] | ParamArith[int],
+        latency_limit: int | Param[int] | ParamArith[int],
         access_tag: AccessTag,
     ) -> None:
         if isinstance(latency_limit, int) and latency_limit < 0:
@@ -265,10 +267,12 @@ class RealTimeBuffer(_RelayNode):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._threshold, Param):
-            params.append((self._threshold, _size_type))
-        if isinstance(self._latency_limit, Param):
-            params.append((self._latency_limit, _int64_type))
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._threshold)
+        )
+        params.extend(
+            (p, _int64_type) for p in _iter_leaf_params(self._latency_limit)
+        )
         return tuple(params)
 
     @override
@@ -301,6 +305,15 @@ class RealTimeBuffer(_RelayNode):
             ns = _CppExpression(
                 f"{gencontext.params_varname}."
                 f"{self._latency_limit._cpp_identifier()}"
+            )
+        elif isinstance(self._latency_limit, ParamArith):
+            pv = gencontext.params_varname
+            ns = _CppExpression(
+                self._latency_limit._cpp_expression(
+                    lambda x: f"{pv}.{x._cpp_identifier()}"
+                    if isinstance(x, Param)
+                    else str(x)
+                )
             )
         else:
             ns = _CppExpression(str(self._latency_limit))

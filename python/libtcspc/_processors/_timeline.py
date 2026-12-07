@@ -16,7 +16,7 @@ from .._cpp_utils import (
 )
 from .._node import _TypePreservingRelayNode
 from .._numeric_traits import NumericTraits
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 
 
 @final
@@ -53,7 +53,7 @@ class Delay(_TypePreservingRelayNode):
 
     def __init__(
         self,
-        delta: int | Param[int],
+        delta: int | Param[int] | ParamArith[int],
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         self._delta = delta
@@ -63,9 +63,7 @@ class Delay(_TypePreservingRelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._delta, Param):
-            return ((self._delta, _int64_type),)
-        return ()
+        return tuple((p, _int64_type) for p in _iter_leaf_params(self._delta))
 
     @override
     def _relay_cpp_expression(
@@ -77,6 +75,13 @@ class Delay(_TypePreservingRelayNode):
         if isinstance(self._delta, Param):
             value_expr = (
                 f"{gencontext.params_varname}.{self._delta._cpp_identifier()}"
+            )
+        elif isinstance(self._delta, ParamArith):
+            pv = gencontext.params_varname
+            value_expr = self._delta._cpp_expression(
+                lambda x: f"{pv}.{x._cpp_identifier()}"
+                if isinstance(x, Param)
+                else f"tcspc::i64{{{x}LL}}"
             )
         else:
             value_expr = f"tcspc::i64{{{self._delta}LL}}"
@@ -180,8 +185,8 @@ class RegulateTimeReached(_TypePreservingRelayNode):
 
     def __init__(
         self,
-        interval_threshold: int | Param[int],
-        count_threshold: int | Param[int],
+        interval_threshold: int | Param[int] | ParamArith[int],
+        count_threshold: int | Param[int] | ParamArith[int],
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         self._interval = interval_threshold
@@ -193,10 +198,10 @@ class RegulateTimeReached(_TypePreservingRelayNode):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._interval, Param):
-            params.append((self._interval, _int64_type))
-        if isinstance(self._count, Param):
-            params.append((self._count, _size_type))
+        params.extend(
+            (p, _int64_type) for p in _iter_leaf_params(self._interval)
+        )
+        params.extend((p, _size_type) for p in _iter_leaf_params(self._count))
         return params
 
     @override
@@ -208,6 +213,13 @@ class RegulateTimeReached(_TypePreservingRelayNode):
         abstime_t = f"{self._numeric_traits._cpp_type_name()}::abstime_type"
         if isinstance(self._interval, Param):
             interval_expr = f"{gencontext.params_varname}.{self._interval._cpp_identifier()}"
+        elif isinstance(self._interval, ParamArith):
+            pv = gencontext.params_varname
+            interval_expr = self._interval._cpp_expression(
+                lambda x: f"{pv}.{x._cpp_identifier()}"
+                if isinstance(x, Param)
+                else f"tcspc::i64{{{x}LL}}"
+            )
         else:
             interval_expr = f"tcspc::i64{{{self._interval}LL}}"
         count_expr = gencontext.size_t_expression(self._count)

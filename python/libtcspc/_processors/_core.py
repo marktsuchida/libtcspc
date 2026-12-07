@@ -14,7 +14,7 @@ from .._cpp_utils import (
 )
 from .._events import EventInstance, EventType
 from .._node import Node, _RelayNode
-from .._param import Param
+from .._param import Param, _iter_leaf_params
 from ._common import (
     _check_events_subset_of,
     _with_event_added,
@@ -199,14 +199,10 @@ class Prepend(_RelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._event, Param):
-            return (
-                (
-                    self._event,
-                    self._event_type._cpp_input_handler_param_type(),
-                ),
-            )
-        return ()
+        return tuple(
+            (p, self._event_type._cpp_input_handler_param_type())
+            for p in _iter_leaf_params(self._event)
+        )
 
     @override
     def _value_event_types(self) -> Sequence[EventType]:
@@ -300,14 +296,10 @@ class Append(_RelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._event, Param):
-            return (
-                (
-                    self._event,
-                    self._event_type._cpp_input_handler_param_type(),
-                ),
-            )
-        return ()
+        return tuple(
+            (p, self._event_type._cpp_input_handler_param_type())
+            for p in _iter_leaf_params(self._event)
+        )
 
     @override
     def _value_event_types(self) -> Sequence[EventType]:

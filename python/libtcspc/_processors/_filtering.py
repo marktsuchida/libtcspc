@@ -15,7 +15,7 @@ from .._cpp_utils import (
 )
 from .._events import EventType
 from .._node import _RelayNode, _TypePreservingRelayNode
-from .._param import Param
+from .._param import Param, _iter_leaf_params
 from ._common import (
     _make_type_list,
     _remove_events_from_set,
@@ -72,9 +72,10 @@ class Gate(_TypePreservingRelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._initially_open, Param):
-            return ((self._initially_open, _CppTypeName("bool")),)
-        return ()
+        return tuple(
+            (p, _CppTypeName("bool"))
+            for p in _iter_leaf_params(self._initially_open)
+        )
 
     @override
     def _relay_cpp_expression(

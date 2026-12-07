@@ -21,7 +21,7 @@ from .._cpp_utils import (
 from .._events import BucketEvent, EventType
 from .._node import _RelayNode
 from .._numeric_traits import NumericTraits
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._common import (
     _bucket_source_or_default,
     _check_events_subset_of,
@@ -74,7 +74,7 @@ class Batch(_RelayNode):
         event_type: EventType,
         *,
         buffer_provider: BucketSource | Param[PyBucketSource] | None = None,
-        batch_size: int | Param[int] | None = None,
+        batch_size: int | Param[int] | ParamArith[int] | None = None,
     ) -> None:
         self._event_type = event_type
         self._bucket_source = _bucket_source_or_default(
@@ -85,8 +85,9 @@ class Batch(_RelayNode):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._batch_size, Param):
-            params.append((self._batch_size, _size_type))
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._batch_size)
+        )
         params.extend(self._bucket_source._parameters())
         return params
 
@@ -153,8 +154,8 @@ class BatchBinIncrementClusters(_RelayNode):
 
     def __init__(
         self,
-        bucket_size: int | Param[int],
-        batch_size: int | Param[int],
+        bucket_size: int | Param[int] | ParamArith[int],
+        batch_size: int | Param[int] | ParamArith[int],
         *,
         buffer_provider: BucketSource | Param[PyBucketSource] | None = None,
         numeric_traits: NumericTraits | None = None,
@@ -174,10 +175,12 @@ class BatchBinIncrementClusters(_RelayNode):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._bucket_size, Param):
-            params.append((self._bucket_size, _size_type))
-        if isinstance(self._batch_size, Param):
-            params.append((self._batch_size, _size_type))
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._bucket_size)
+        )
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._batch_size)
+        )
         params.extend(self._bucket_source._parameters())
         return params
 

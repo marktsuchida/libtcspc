@@ -15,7 +15,7 @@ from .._cpp_utils import (
 )
 from .._events import EventType
 from .._node import _RelayNode
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._common import (
     _make_type_list,
     _remove_events_from_set,
@@ -58,7 +58,7 @@ class Stop(_RelayNode):
     def __init__(
         self,
         *event_types: EventType,
-        message_prefix: str | Param[str],
+        message_prefix: str | Param[str] | ParamArith[str],
     ) -> None:
         self._event_types = tuple(event_types)
         self._msg_prefix = message_prefix
@@ -71,9 +71,9 @@ class Stop(_RelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._msg_prefix, Param):
-            return ((self._msg_prefix, _string_type),)
-        return ()
+        return tuple(
+            (p, _string_type) for p in _iter_leaf_params(self._msg_prefix)
+        )
 
     @override
     def _relay_cpp_expression(
@@ -128,7 +128,7 @@ class StopWithError(_RelayNode):
     def __init__(
         self,
         *event_types: EventType,
-        message_prefix: str | Param[str],
+        message_prefix: str | Param[str] | ParamArith[str],
     ) -> None:
         self._event_types = tuple(event_types)
         self._msg_prefix = message_prefix
@@ -141,9 +141,9 @@ class StopWithError(_RelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._msg_prefix, Param):
-            return ((self._msg_prefix, _string_type),)
-        return ()
+        return tuple(
+            (p, _string_type) for p in _iter_leaf_params(self._msg_prefix)
+        )
 
     @override
     def _relay_cpp_expression(

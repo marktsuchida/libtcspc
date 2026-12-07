@@ -2,8 +2,10 @@
 # Copyright 2019-2026 Board of Regents of the University of Wisconsin System
 # SPDX-License-Identifier: MIT
 
+from __future__ import annotations
+
 from abc import ABC
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
@@ -58,6 +60,108 @@ class Param(Generic[T]):
 
     def _cpp_identifier(self) -> _CppIdentifier:
         return _identifier_from_string(self.name)
+
+    def __add__(self, other: Param | ParamArith | int | str) -> ParamArith:
+        return ParamArith("+", self, other)
+
+    def __radd__(self, other: int | str) -> ParamArith:
+        return ParamArith("+", other, self)
+
+    def __sub__(self, other: Param | ParamArith | int) -> ParamArith:
+        return ParamArith("-", self, other)
+
+    def __rsub__(self, other: int) -> ParamArith:
+        return ParamArith("-", other, self)
+
+    def __mul__(self, other: Param | ParamArith | int) -> ParamArith:
+        return ParamArith("*", self, other)
+
+    def __rmul__(self, other: int) -> ParamArith:
+        return ParamArith("*", other, self)
+
+    def __floordiv__(self, other: Param | ParamArith | int) -> ParamArith:
+        return ParamArith("//", self, other)
+
+    def __rfloordiv__(self, other: int) -> ParamArith:
+        return ParamArith("//", other, self)
+
+
+@dataclass(frozen=True)
+class ParamArith(Generic[T]):
+    """Arithmetic expression over `Param` placeholders.
+
+    Instances are produced by arithmetic operators on `Param` and
+    ``ParamArith`` objects; you do not construct them directly.  The
+    constituent `Param` objects are resolved individually at execution
+    time and the expression is emitted as inline C++ arithmetic by the
+    code generator.
+
+    The generic parameter ``T`` is for static type checking only and
+    is erased at runtime, following the same convention as `Param`.
+    """
+
+    _op: str
+    _lhs: Param | ParamArith | int | str
+    _rhs: Param | ParamArith | int | str
+
+    def _parameters(self) -> list[Param]:
+        """Return constituent Param objects, deduplicated by name."""
+        seen: set[str] = set()
+        result: list[Param] = []
+        for p in _iter_leaf_params(self._lhs):
+            if p.name not in seen:
+                seen.add(p.name)
+                result.append(p)
+        for p in _iter_leaf_params(self._rhs):
+            if p.name not in seen:
+                seen.add(p.name)
+                result.append(p)
+        return result
+
+    def _cpp_expression(
+        self, leaf_fn: Callable[[Param | int | str], str]
+    ) -> str:
+        """Recursively build a C++ expression string."""
+
+        def to_expr(x: Param | ParamArith | int | str) -> str:
+            if isinstance(x, ParamArith):
+                return x._cpp_expression(leaf_fn)
+            return leaf_fn(x)
+
+        cpp_op = {"+": "+", "-": "-", "*": "*", "//": "/"}[self._op]
+        return f"({to_expr(self._lhs)} {cpp_op} {to_expr(self._rhs)})"
+
+    def __add__(self, other: Param | ParamArith | int | str) -> ParamArith:
+        return ParamArith("+", self, other)
+
+    def __radd__(self, other: int | str) -> ParamArith:
+        return ParamArith("+", other, self)
+
+    def __sub__(self, other: Param | ParamArith | int) -> ParamArith:
+        return ParamArith("-", self, other)
+
+    def __rsub__(self, other: int) -> ParamArith:
+        return ParamArith("-", other, self)
+
+    def __mul__(self, other: Param | ParamArith | int) -> ParamArith:
+        return ParamArith("*", self, other)
+
+    def __rmul__(self, other: int) -> ParamArith:
+        return ParamArith("*", other, self)
+
+    def __floordiv__(self, other: Param | ParamArith | int) -> ParamArith:
+        return ParamArith("//", self, other)
+
+    def __rfloordiv__(self, other: int) -> ParamArith:
+        return ParamArith("//", other, self)
+
+
+def _iter_leaf_params(value: object) -> Iterable[Param]:
+    """Yield the Param(s) contained in a value (Param, ParamArith, or other)."""
+    if isinstance(value, Param):
+        yield value
+    elif isinstance(value, ParamArith):
+        yield from value._parameters()
 
 
 class _Parameterized(ABC):  # noqa: B024

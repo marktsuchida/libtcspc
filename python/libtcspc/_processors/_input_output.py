@@ -23,7 +23,7 @@ from .._cpp_utils import (
 from .._events import BucketEvent, EventType, WarningEvent
 from .._graph import Graph, Subgraph
 from .._node import Node, _RelayNode
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._batching import Batch, Unbatch
 from ._common import (
     _bucket_source_or_default,
@@ -155,9 +155,9 @@ class ReadBinaryStream(_RelayNode):
         self,
         event_type: EventType,
         stream: _streams.InputStream,
-        max_length: int | Param[int] | None = None,
+        max_length: int | Param[int] | ParamArith[int] | None = None,
         buffer_provider: BucketSource | Param[PyBucketSource] | None = None,
-        read_granularity_bytes: int | Param[int] = 65536,
+        read_granularity_bytes: int | Param[int] | ParamArith[int] = 65536,
     ):
         self._event_type = event_type
         self._stream = stream
@@ -177,10 +177,12 @@ class ReadBinaryStream(_RelayNode):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._maxlen, Param):
-            params.append((self._maxlen, _uint64_type))
-        if isinstance(self._granularity, Param):
-            params.append((self._granularity, _size_type))
+        params.extend(
+            (p, _uint64_type) for p in _iter_leaf_params(self._maxlen)
+        )
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._granularity)
+        )
         params.extend(self._stream._parameters())
         params.extend(self._bucket_source._parameters())
         return params
@@ -463,7 +465,7 @@ class WriteBinaryStream(Node):
         self,
         stream: _streams.OutputStream,
         buffer_provider: BucketSource | Param[PyBucketSource] | None = None,
-        write_granularity_bytes: int | Param[int] = 65536,
+        write_granularity_bytes: int | Param[int] | ParamArith[int] = 65536,
     ) -> None:
         super().__init__(output=())
         self._stream = stream
@@ -491,8 +493,9 @@ class WriteBinaryStream(Node):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._granularity, Param):
-            params.append((self._granularity, _size_type))
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._granularity)
+        )
         params.extend(self._stream._parameters())
         params.extend(self._bucket_source._parameters())
         return params

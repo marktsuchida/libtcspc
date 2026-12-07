@@ -21,7 +21,7 @@ from .._cpp_utils import (
 from .._events import EventType, WarningEvent
 from .._node import _RelayNode
 from .._numeric_traits import NumericTraits
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._common import (
     _bucket_source_or_default,
     _cast_int_expr,
@@ -122,8 +122,8 @@ class Histogram(_RelayNode):
 
     def __init__(
         self,
-        num_bins: int | Param[int],
-        max_per_bin: int | Param[int],
+        num_bins: int | Param[int] | ParamArith[int],
+        max_per_bin: int | Param[int] | ParamArith[int],
         reset_event_type: EventType | None = None,
         *,
         buffer_provider: BucketSource | Param[PyBucketSource] | None = None,
@@ -154,10 +154,13 @@ class Histogram(_RelayNode):
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         nt = self._numeric_traits._cpp_type_name()
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._num_bins, Param):
-            params.append((self._num_bins, _size_type))
-        if isinstance(self._max_per_bin, Param):
-            params.append((self._max_per_bin, _CppTypeName(f"{nt}::bin_type")))
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._num_bins)
+        )
+        params.extend(
+            (p, _CppTypeName(f"{nt}::bin_type"))
+            for p in _iter_leaf_params(self._max_per_bin)
+        )
         params.extend(self._bucket_source._parameters())
         return params
 
@@ -282,9 +285,9 @@ class ScanHistograms(_RelayNode):
 
     def __init__(
         self,
-        num_elements: int | Param[int],
-        num_bins: int | Param[int],
-        max_per_bin: int | Param[int],
+        num_elements: int | Param[int] | ParamArith[int],
+        num_bins: int | Param[int] | ParamArith[int],
+        max_per_bin: int | Param[int] | ParamArith[int],
         reset_event_type: EventType | None = None,
         *,
         buffer_provider: BucketSource | Param[PyBucketSource] | None = None,
@@ -320,12 +323,16 @@ class ScanHistograms(_RelayNode):
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         nt = self._numeric_traits._cpp_type_name()
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._num_elements, Param):
-            params.append((self._num_elements, _size_type))
-        if isinstance(self._num_bins, Param):
-            params.append((self._num_bins, _size_type))
-        if isinstance(self._max_per_bin, Param):
-            params.append((self._max_per_bin, _CppTypeName(f"{nt}::bin_type")))
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._num_elements)
+        )
+        params.extend(
+            (p, _size_type) for p in _iter_leaf_params(self._num_bins)
+        )
+        params.extend(
+            (p, _CppTypeName(f"{nt}::bin_type"))
+            for p in _iter_leaf_params(self._max_per_bin)
+        )
         params.extend(self._bucket_source._parameters())
         return params
 

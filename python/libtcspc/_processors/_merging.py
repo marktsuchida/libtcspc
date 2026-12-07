@@ -16,7 +16,7 @@ from .._cpp_utils import (
 from .._events import EventType
 from .._node import Node
 from .._numeric_traits import NumericTraits
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._common import (
     _check_events_subset_of,
     _make_type_list,
@@ -93,7 +93,7 @@ class Merge(Node):
     def __init__(
         self,
         *event_types: EventType,
-        max_buffered: int | Param[int] = 65536,
+        max_buffered: int | Param[int] | ParamArith[int] = 65536,
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         super().__init__(input=("input-0", "input-1"))
@@ -119,9 +119,9 @@ class Merge(Node):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._max_buffered, Param):
-            return ((self._max_buffered, _size_type),)
-        return ()
+        return tuple(
+            (p, _size_type) for p in _iter_leaf_params(self._max_buffered)
+        )
 
     @override
     def _cpp_expression(
@@ -201,7 +201,7 @@ class MergeN(Node):
         self,
         inputs: int | Sequence[str],
         *event_types: EventType,
-        max_buffered: int | Param[int] = 65536,
+        max_buffered: int | Param[int] | ParamArith[int] = 65536,
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         super().__init__(
@@ -230,9 +230,9 @@ class MergeN(Node):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._max_buffered, Param):
-            return ((self._max_buffered, _size_type),)
-        return ()
+        return tuple(
+            (p, _size_type) for p in _iter_leaf_params(self._max_buffered)
+        )
 
     @override
     def _cpp_expression(

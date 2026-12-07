@@ -17,7 +17,7 @@ from .._cpp_utils import (
 from .._events import EventType
 from .._node import _RelayNode
 from .._numeric_traits import NumericTraits
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from ._common import (
     _cast_int_expr,
     _check_events_subset_of,
@@ -58,7 +58,7 @@ class AddCountToPeriodicSequences(_RelayNode):
 
     def __init__(
         self,
-        count: int | Param[int],
+        count: int | Param[int] | ParamArith[int],
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         self._count = count
@@ -68,9 +68,7 @@ class AddCountToPeriodicSequences(_RelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._count, Param):
-            return ((self._count, _size_type),)
-        return ()
+        return tuple((p, _size_type) for p in _iter_leaf_params(self._count))
 
     @override
     def _relay_map_event_set(
@@ -140,7 +138,7 @@ class ConvertSequencesToStartStop(_RelayNode):
         tick_event_type: EventType,
         start_event_type: EventType,
         stop_event_type: EventType,
-        count: int | Param[int],
+        count: int | Param[int] | ParamArith[int],
     ) -> None:
         self._tick = tick_event_type
         self._start = start_event_type
@@ -149,9 +147,7 @@ class ConvertSequencesToStartStop(_RelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._count, Param):
-            return ((self._count, _size_type),)
-        return ()
+        return tuple((p, _size_type) for p in _iter_leaf_params(self._count))
 
     @override
     def _relay_map_event_set(
@@ -212,7 +208,7 @@ class ExtrapolatePeriodicSequences(_RelayNode):
 
     def __init__(
         self,
-        tick_index: int | Param[int],
+        tick_index: int | Param[int] | ParamArith[int],
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         self._tick_index = tick_index
@@ -222,9 +218,9 @@ class ExtrapolatePeriodicSequences(_RelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._tick_index, Param):
-            return ((self._tick_index, _size_type),)
-        return ()
+        return tuple(
+            (p, _size_type) for p in _iter_leaf_params(self._tick_index)
+        )
 
     @override
     def _relay_map_event_set(
@@ -293,10 +289,10 @@ class FitPeriodicSequences(_RelayNode):
     def __init__(
         self,
         event_type: EventType,
-        length: int | Param[int],
-        min_interval: float | Param[float],
-        max_interval: float | Param[float],
-        max_mse: float | Param[float],
+        length: int | Param[int] | ParamArith[int],
+        min_interval: float | Param[float] | ParamArith[float],
+        max_interval: float | Param[float] | ParamArith[float],
+        max_mse: float | Param[float] | ParamArith[float],
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         self._event_type = event_type
@@ -311,11 +307,11 @@ class FitPeriodicSequences(_RelayNode):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._length, Param):
-            params.append((self._length, _size_type))
+        params.extend((p, _size_type) for p in _iter_leaf_params(self._length))
         for v in (self._min_interval, self._max_interval, self._max_mse):
-            if isinstance(v, Param):
-                params.append((v, _CppTypeName("double")))
+            params.extend(
+                (p, _CppTypeName("double")) for p in _iter_leaf_params(v)
+            )
         return params
 
     @override
@@ -380,7 +376,7 @@ class RetimePeriodicSequences(_RelayNode):
 
     def __init__(
         self,
-        max_time_shift: int | Param[int],
+        max_time_shift: int | Param[int] | ParamArith[int],
         numeric_traits: NumericTraits | None = None,
     ) -> None:
         self._max_time_shift = max_time_shift
@@ -390,12 +386,10 @@ class RetimePeriodicSequences(_RelayNode):
 
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
-        if isinstance(self._max_time_shift, Param):
-            at = _CppTypeName(
-                f"{self._numeric_traits._cpp_type_name()}::abstime_type"
-            )
-            return ((self._max_time_shift, at),)
-        return ()
+        at = _CppTypeName(
+            f"{self._numeric_traits._cpp_type_name()}::abstime_type"
+        )
+        return tuple((p, at) for p in _iter_leaf_params(self._max_time_shift))
 
     @override
     def _relay_map_event_set(

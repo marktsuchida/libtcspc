@@ -17,7 +17,7 @@ from .._cpp_utils import (
 from .._events import EventType
 from .._matchers import Matcher
 from .._node import _RelayNode
-from .._param import Param
+from .._param import Param, ParamArith, _iter_leaf_params
 from .._timing_generators import TimingGenerator
 from ._common import (
     _with_event_added,
@@ -126,9 +126,9 @@ class CountDownTo(_RelayNode):
         tick_event_type: EventType,
         fire_event_type: EventType,
         reset_event_type: EventType,
-        threshold: int | Param[int],
-        limit: int | Param[int],
-        initial_count: int | Param[int],
+        threshold: int | Param[int] | ParamArith[int],
+        limit: int | Param[int] | ParamArith[int],
+        initial_count: int | Param[int] | ParamArith[int],
         *,
         fire_after_tick: bool = False,
     ) -> None:
@@ -143,12 +143,15 @@ class CountDownTo(_RelayNode):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._threshold, Param):
-            params.append((self._threshold, _uint64_type))
-        if isinstance(self._limit, Param):
-            params.append((self._limit, _uint64_type))
-        if isinstance(self._initial_count, Param):
-            params.append((self._initial_count, _uint64_type))
+        params.extend(
+            (p, _uint64_type) for p in _iter_leaf_params(self._threshold)
+        )
+        params.extend(
+            (p, _uint64_type) for p in _iter_leaf_params(self._limit)
+        )
+        params.extend(
+            (p, _uint64_type) for p in _iter_leaf_params(self._initial_count)
+        )
         return params
 
     @override
@@ -244,9 +247,9 @@ class CountUpTo(_RelayNode):
         tick_event_type: EventType,
         fire_event_type: EventType,
         reset_event_type: EventType,
-        threshold: int | Param[int],
-        limit: int | Param[int],
-        initial_count: int | Param[int],
+        threshold: int | Param[int] | ParamArith[int],
+        limit: int | Param[int] | ParamArith[int],
+        initial_count: int | Param[int] | ParamArith[int],
         *,
         fire_after_tick: bool = False,
     ) -> None:
@@ -261,12 +264,15 @@ class CountUpTo(_RelayNode):
     @override
     def _parameters(self) -> Sequence[tuple[Param, _CppTypeName]]:
         params: list[tuple[Param, _CppTypeName]] = []
-        if isinstance(self._threshold, Param):
-            params.append((self._threshold, _uint64_type))
-        if isinstance(self._limit, Param):
-            params.append((self._limit, _uint64_type))
-        if isinstance(self._initial_count, Param):
-            params.append((self._initial_count, _uint64_type))
+        params.extend(
+            (p, _uint64_type) for p in _iter_leaf_params(self._threshold)
+        )
+        params.extend(
+            (p, _uint64_type) for p in _iter_leaf_params(self._limit)
+        )
+        params.extend(
+            (p, _uint64_type) for p in _iter_leaf_params(self._initial_count)
+        )
         return params
 
     @override

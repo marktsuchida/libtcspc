@@ -9,7 +9,12 @@ import pytest
 from _test_helpers import _TestRelayNode
 from libtcspc._cpp_utils import _CppTypeName
 from libtcspc._graph import Graph
-from libtcspc._param import Param, _Parameterized
+from libtcspc._param import (
+    Param,
+    ParamArith,
+    _iter_leaf_params,
+    _Parameterized,
+)
 
 
 def test_param_required():
@@ -104,3 +109,133 @@ def test_parameterized_can_be_subclassed_with_params():
     params = g._parameters()
     assert len(params) == 1
     assert params[0] == (Param("hello", 42), _CppTypeName("int"))
+
+
+# --- ParamArith tests ---
+
+
+def test_param_mul_param():
+    a: Param = Param("w")
+    b: Param = Param("h")
+    result = a * b
+    assert isinstance(result, ParamArith)
+
+
+def test_param_mul_int():
+    a: Param = Param("n")
+    result = a * 2
+    assert isinstance(result, ParamArith)
+
+
+def test_int_mul_param():
+    a: Param = Param("n")
+    result = 3 * a
+    assert isinstance(result, ParamArith)
+
+
+def test_param_add_param():
+    result = Param("x") + Param("y")
+    assert isinstance(result, ParamArith)
+
+
+def test_param_add_int():
+    result = Param("x") + 1
+    assert isinstance(result, ParamArith)
+
+
+def test_param_add_str():
+    result = Param("prefix") + "_suffix"
+    assert isinstance(result, ParamArith)
+
+
+def test_param_sub_param():
+    result = Param("x") - Param("y")
+    assert isinstance(result, ParamArith)
+
+
+def test_param_floordiv_int():
+    result = Param("n") // 2
+    assert isinstance(result, ParamArith)
+
+
+def test_param_arith_chaining():
+    result = Param("a") * Param("b") + Param("c")
+    assert isinstance(result, ParamArith)
+
+
+def test_iter_leaf_params_from_param():
+    p: Param = Param("x")
+    assert list(_iter_leaf_params(p)) == [p]
+
+
+def test_iter_leaf_params_from_int():
+    assert list(_iter_leaf_params(42)) == []
+
+
+def test_iter_leaf_params_from_param_arith():
+    a: Param = Param("w")
+    b: Param = Param("h")
+    expr = a * b
+    params = list(_iter_leaf_params(expr))
+    assert params == [a, b]
+
+
+def test_iter_leaf_params_deduplication():
+    p: Param = Param("n")
+    expr = p * p
+    params = list(_iter_leaf_params(expr))
+    assert params == [p]
+
+
+def test_iter_leaf_params_nested():
+    a: Param = Param("a")
+    b: Param = Param("b")
+    c: Param = Param("c")
+    expr = (a + b) * c
+    params = list(_iter_leaf_params(expr))
+    assert params == [a, b, c]
+
+
+def test_param_arith_cpp_expression_mul():
+    a: Param = Param("w")
+    b: Param = Param("h")
+    expr = a * b
+    result = expr._cpp_expression(
+        lambda x: x.name if isinstance(x, Param) else str(x)
+    )
+    assert result == "(w * h)"
+
+
+def test_param_arith_cpp_expression_add_int():
+    a: Param = Param("n")
+    expr = a + 1
+    result = expr._cpp_expression(
+        lambda x: x.name if isinstance(x, Param) else str(x)
+    )
+    assert result == "(n + 1)"
+
+
+def test_param_arith_cpp_expression_floordiv():
+    a: Param = Param("n")
+    expr = a // 2
+    result = expr._cpp_expression(
+        lambda x: x.name if isinstance(x, Param) else str(x)
+    )
+    assert result == "(n / 2)"
+
+
+def test_param_arith_cpp_expression_nested():
+    a: Param = Param("a")
+    b: Param = Param("b")
+    c: Param = Param("c")
+    expr = (a + b) * c
+    result = expr._cpp_expression(
+        lambda x: x.name if isinstance(x, Param) else str(x)
+    )
+    assert result == "((a + b) * c)"
+
+
+def test_param_arith_is_frozen():
+    expr = Param("x") * Param("y")
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        expr._op = "+"  # type: ignore[misc]
