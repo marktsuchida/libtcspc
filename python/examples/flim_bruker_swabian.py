@@ -93,7 +93,7 @@ def _source_events() -> tcspc.Subgraph:
                 tcspc.Param("filename"),
             ),
             tcspc.Count(tcspc.SwabianTagEvent(), RECORD_COUNT_TAG),
-            tcspc.DecodeSwabianTags(numtraits),
+            tcspc.DecodeSwabianTags(),
             tcspc.StopWithError(
                 tcspc.WarningEvent(),
                 tcspc.BeginLostIntervalEvent(),
@@ -101,7 +101,7 @@ def _source_events() -> tcspc.Subgraph:
                 tcspc.LostCountsEvent(),
                 message_prefix="error in input data",
             ),
-            tcspc.CheckMonotonic(numtraits),
+            tcspc.CheckMonotonic(),
             tcspc.Stop(
                 tcspc.WarningEvent(), message_prefix="processing stopped"
             ),
@@ -143,8 +143,8 @@ def _process_events(settings: argparse.Namespace) -> tcspc.Subgraph:
         name="route",
         upstream="regulated-source",
         node=tcspc.Route(
-            tcspc.DetectionEvent(numtraits),
-            broadcast_event_types=(tcspc.TimeReachedEvent(numtraits),),
+            tcspc.DetectionEvent(),
+            broadcast_event_types=(tcspc.TimeReachedEvent(),),
             router=tcspc.ChannelRouter(
                 channel_indices=tcspc.Param("routing_indices"),
                 arity=4,
@@ -167,14 +167,13 @@ def _process_events(settings: argparse.Namespace) -> tcspc.Subgraph:
                 # NOTE This currently must be a Sequence[int]
                 stop_channels=(settings.photon_channels[1],),
                 time_window=tcspc.Param("max_photon_pulse_width"),
-                numeric_traits=numtraits,
             ),
             tcspc.Select(
-                tcspc.DetectionPairEvent(numtraits),
-                tcspc.TimeReachedEvent(numtraits),
+                tcspc.DetectionPairEvent(),
+                tcspc.TimeReachedEvent(),
             ),
-            tcspc.TimeCorrelateAtMidpoint(numeric_traits=numtraits),
-            tcspc.RemoveTimeCorrelation(numeric_traits=numtraits),
+            tcspc.TimeCorrelateAtMidpoint(),
+            tcspc.RemoveTimeCorrelation(),
             (
                 "photon_processed",
                 # FIXME: should be tcspc.Param("max_photon_pulse_width"), but
@@ -190,11 +189,11 @@ def _process_events(settings: argparse.Namespace) -> tcspc.Subgraph:
         upstream=("route", "output-2"),
         nodes=(
             tcspc.Match(
-                tcspc.DetectionEvent(numtraits),
+                tcspc.DetectionEvent(),
                 pixel_start,
                 matcher=tcspc.AlwaysMatcher(),
             ),
-            tcspc.Select(pixel_start, tcspc.TimeReachedEvent(numtraits)),
+            tcspc.Select(pixel_start, tcspc.TimeReachedEvent()),
             tcspc.Generate(
                 trigger_event_type=pixel_start,
                 output_event_type=pixel_stop,
@@ -221,8 +220,8 @@ def _process_events(settings: argparse.Namespace) -> tcspc.Subgraph:
         },
         name="merge-1",
         node=tcspc.Merge(
-            tcspc.DetectionEvent(numtraits),
-            tcspc.TimeReachedEvent(numtraits),
+            tcspc.DetectionEvent(),
+            tcspc.TimeReachedEvent(),
             max_buffered=merge_buffer_size,
         ),
     )
@@ -234,15 +233,14 @@ def _process_events(settings: argparse.Namespace) -> tcspc.Subgraph:
                 # NOTE This currently must be a Sequence[int]
                 stop_channels=(settings.photon_channels[1],),
                 time_window=tcspc.Param("max_diff_time"),
-                numeric_traits=numtraits,
             ),
             tcspc.Select(
-                tcspc.DetectionPairEvent(numtraits),
-                tcspc.TimeReachedEvent(numtraits),
+                tcspc.DetectionPairEvent(),
+                tcspc.TimeReachedEvent(),
             ),
             (
                 "merge1-processed",
-                tcspc.TimeCorrelateAtStop(numeric_traits=numtraits),
+                tcspc.TimeCorrelateAtStop(),
             ),
         ),
     )
@@ -253,10 +251,10 @@ def _process_events(settings: argparse.Namespace) -> tcspc.Subgraph:
         },
         name="merge-2",
         node=tcspc.Merge(
-            tcspc.TimeCorrelatedDetectionEvent(numtraits),
+            tcspc.TimeCorrelatedDetectionEvent(),
             pixel_start,
             pixel_stop,
-            tcspc.TimeReachedEvent(numtraits),
+            tcspc.TimeReachedEvent(),
             max_buffered=merge_buffer_size,
         ),
     )
@@ -274,9 +272,8 @@ def _generate_histograms(settings: argparse.Namespace) -> tcspc.Subgraph:
     # Convert time-correlated detection events into histogram bin increments
     nodes = [
         tcspc.MapToDatapoints(
-            tcspc.TimeCorrelatedDetectionEvent(numtraits),
-            tcspc.DifftimeDataMapper(numtraits),
-            numtraits,
+            tcspc.TimeCorrelatedDetectionEvent(),
+            tcspc.DifftimeDataMapper(),
         ),
         tcspc.MapToBins(
             tcspc.LinearBinMapper(
@@ -289,9 +286,7 @@ def _generate_histograms(settings: argparse.Namespace) -> tcspc.Subgraph:
             start_event_type=pixel_start,
             stop_event_type=pixel_stop,
         ),
-        tcspc.Count(
-            tcspc.BinIncrementClusterEvent(numtraits), PIXEL_COUNT_TAG
-        ),
+        tcspc.Count(tcspc.BinIncrementClusterEvent(), PIXEL_COUNT_TAG),
     ]
 
     if settings.sum:
@@ -305,15 +300,10 @@ def _generate_histograms(settings: argparse.Namespace) -> tcspc.Subgraph:
                     max_per_bin=65535,
                     reset_event_type=reset,
                     emit_concluding=True,
-                    numeric_traits=numtraits,
                 ),
-                tcspc.Count(
-                    tcspc.HistogramArrayEvent(numtraits), FRAME_COUNT_TAG
-                ),
-                tcspc.Select(tcspc.ConcludingHistogramArrayEvent(numtraits)),
-                tcspc.ExtractBucket(
-                    tcspc.ConcludingHistogramArrayEvent(numtraits)
-                ),
+                tcspc.Count(tcspc.HistogramArrayEvent(), FRAME_COUNT_TAG),
+                tcspc.Select(tcspc.ConcludingHistogramArrayEvent()),
+                tcspc.ExtractBucket(tcspc.ConcludingHistogramArrayEvent()),
             ]
         )
     else:
@@ -325,13 +315,10 @@ def _generate_histograms(settings: argparse.Namespace) -> tcspc.Subgraph:
                     num_bins=tcspc.Param("bin_count"),
                     max_per_bin=65535,
                     clear_every_scan=True,
-                    numeric_traits=numtraits,
                 ),
-                tcspc.Select(tcspc.HistogramArrayEvent(numtraits)),
-                tcspc.Count(
-                    tcspc.HistogramArrayEvent(numtraits), FRAME_COUNT_TAG
-                ),
-                tcspc.ExtractBucket(tcspc.HistogramArrayEvent(numtraits)),
+                tcspc.Select(tcspc.HistogramArrayEvent()),
+                tcspc.Count(tcspc.HistogramArrayEvent(), FRAME_COUNT_TAG),
+                tcspc.ExtractBucket(tcspc.HistogramArrayEvent()),
             ]
         )
 
