@@ -13,8 +13,6 @@ TIMES_TAG = tcspc.AccessTag("times")
 CHANNELS_TAG = tcspc.AccessTag("channels")
 HIST_TAG = tcspc.AccessTag("hist")
 
-numtraits = tcspc.NumericTraits()
-
 # Numeric traits for the summary histogram: a wide bin type so per-channel
 # counts cannot overflow.
 summary_traits = tcspc.NumericTraits(bin_type=np.uint64)
@@ -35,18 +33,18 @@ def build_graph() -> tcspc.Graph:
                 stop_normally_on_error=True,
             ),
             tcspc.Count(tcspc.SwabianTagEvent(), RECORD_COUNT_TAG),
-            tcspc.DecodeSwabianTags(numtraits),
-            tcspc.CheckMonotonic(numtraits),
+            tcspc.DecodeSwabianTags(),
+            tcspc.CheckMonotonic(),
             tcspc.Stop(
                 tcspc.WarningEvent(),
-                tcspc.BeginLostIntervalEvent(numtraits),
-                tcspc.EndLostIntervalEvent(numtraits),
-                tcspc.LostCountsEvent(numtraits),
+                tcspc.BeginLostIntervalEvent(),
+                tcspc.EndLostIntervalEvent(),
+                tcspc.LostCountsEvent(),
                 message_prefix="error",
             ),
-            tcspc.RecordAbstimeRange(TIMES_TAG, numtraits),
+            tcspc.RecordAbstimeRange(TIMES_TAG),
             tcspc.MapToDatapoints(
-                tcspc.DetectionEvent(numtraits),
+                tcspc.DetectionEvent(),
                 tcspc.ChannelDataMapper(summary_traits),
                 summary_traits,
             ),

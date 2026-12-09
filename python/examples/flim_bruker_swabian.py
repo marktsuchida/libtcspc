@@ -117,19 +117,18 @@ def _source_events() -> tcspc.Subgraph:
 def _process_events(settings: argparse.Namespace) -> tcspc.Subgraph:
     """Processes the decoded Swabian tag events into histogram bin increments.
 
-    Note that sync events, photon events, and pixel marker events must all be processed differently.
-    This function creates a processing chain for each, including the nodes to route each event to its
-    appropriate processing chain, and the nodes to merge the processed events back together.
+    Note that sync events, photon events, and pixel marker events must all be
+    processed differently. This function creates a processing chain for each,
+    including the nodes to route each event to its appropriate processing
+    chain, and the nodes to merge the processed events back together.
     """
 
     # NB We pump TimeReachedEvents at regular intervals. Each is broadcast
-    # through the Route node and are used by the Merge nodes to flush buffers.
+    # through the Route node and is used by the Merge nodes to flush buffers.
     # The count_threshold for issuing TimeReachedEvents is chosen as 1/4 of the
     # Merge buffer size to guarantee against buffer overflows.
     merge_buffer_size = 1 << 20
-    regulate_count_threshold = (
-        merge_buffer_size >> 2
-    )  # 1/4 of merge buffer size
+    regulate_count_threshold = merge_buffer_size >> 2
 
     g = tcspc.Graph()
     g.add_node(
@@ -267,7 +266,7 @@ def _process_events(settings: argparse.Namespace) -> tcspc.Subgraph:
 
 
 def _generate_histograms(settings: argparse.Namespace) -> tcspc.Subgraph:
-    """Subgraph responsible for generating histograms from time-correlated detection events."""
+    """Subgraph that accumulates time-correlated detections into histograms."""
     g = tcspc.Graph()
     # Convert time-correlated detection events into histogram bin increments
     nodes = [
@@ -337,7 +336,7 @@ def _positive_int(s: str) -> int:
     return v
 
 
-def _tuple(s: str) -> tuple[int, int]:
+def _int_pair(s: str) -> tuple[int, int]:
     try:
         a, b = s.split(",")
         return int(a), int(b)
@@ -366,9 +365,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument(
         "--photon-channels",
-        type=_tuple,
+        type=_int_pair,
         required=True,
-        help="Specify the channel containing the leading and trailing edges "
+        metavar="LEADING,TRAILING",
+        help="Specify the channels containing the leading and trailing edges "
         "of photon pulses.",
     )
     p.add_argument(
@@ -390,7 +390,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--max-diff-time",
         type=_positive_int,
         default=15000,
-        help="Consider only photons within this much time since the previous laser sync.",
+        help="Consider only photons within this much time since the previous "
+        "laser sync (in picoseconds).",
     )
     p.add_argument(
         "--pixel-time",
@@ -444,12 +445,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="do not process input; instead compile the graph, instantiate the "
         "processor, and emit the compiled C++ processor graph to standard "
         "output in Graphviz dot format. Requires a real input file (it is "
-        "opened at processor construction time but never read); the output "
-        "file is not opened",
+        "opened at processor construction time but never read); output_file "
+        "may be omitted",
     )
     p.add_argument("input_file", nargs="?", default=None)
     p.add_argument("output_file", nargs="?", default=None)
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if not args.dump_graph:
+        if args.input_file is None:
+            p.error("input_file is required")
+        if args.output_file is None and not args.dump_cpp_graph:
+            p.error("output_file is required")
+    return args
 
 
 def _execution_params(args: argparse.Namespace) -> dict:
@@ -484,29 +491,12 @@ def _unlink_if_empty(path: str) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
-    if (
-        not args.dump_graph
-        and not args.dump_cpp_graph
-        and (args.input_file is None or args.output_file is None)
-    ):
-        print(
-            "--input_file and --output_file are required to process",
-            file=sys.stderr,
-        )
-        return 2
-
     if args.dump_graph:
         g = build_graph(args)
         print(g.to_graphviz())
         return 0
 
     if args.dump_cpp_graph:
-        if args.input_file is None or args.output_file is None:
-            print(
-                "--input_file and --output_file are required to dump the graph",
-                file=sys.stderr,
-            )
-            return 2
         g = build_graph(args)
         cg = tcspc.CompiledGraph(g)
         dump_ctx = tcspc.ExecutionContext(
@@ -534,7 +524,7 @@ def run(args: argparse.Namespace) -> int:
         return 1
     except OSError as e:
         print(e, file=sys.stderr)
-        return 2
+        return 1
 
     ctx: tcspc.ExecutionContext | None = None
     try:
@@ -552,10 +542,10 @@ def run(args: argparse.Namespace) -> int:
                 print(f"Stopped because: {e}", file=sys.stderr)
     except Exception as e:
         print(e, file=sys.stderr)
+        return 1
+    finally:
         _unlink_if_empty(args.output_file)
-        return 2
 
-    _unlink_if_empty(args.output_file)
     assert ctx is not None
 
     pixels_per_frame = args.width * args.height
