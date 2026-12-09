@@ -90,6 +90,16 @@ jobs:
         run: |
           $p = ($env:PATH -split ';' | Where-Object { $_ -notlike 'C:\Strawberry\*' }) -join ';'
           "PATH=$p" | Out-File -FilePath $env:GITHUB_ENV -Append
+      # The standalone LLVM on the runner image can lag behind what the MSVC
+      # STL requires; make sure we use VS's bundled clang-cl.
+      - name: Use VS-bundled clang-cl (Windows)
+        if: matrix.cxx == 'clang-cl'
+        shell: pwsh
+        run: |
+          $bin = Join-Path $env:VCINSTALLDIR 'Tools\Llvm\x64\bin'
+          if (-not (Test-Path "$bin\clang-cl.exe")) { throw "clang-cl not found in $bin" }
+          $bin >> $env:GITHUB_PATH
+          & "$bin\clang-cl.exe" --version
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
