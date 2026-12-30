@@ -51,10 +51,10 @@ template <typename T> class vector_queue {
             throw std::bad_alloc();
         if (oldcap == 0)
             return 8;
-        std::size_t newcap = oldcap / 2 * 3;
-        if (newcap < oldcap || newcap > max_size)
-            newcap = max_size;
-        return newcap;
+        std::size_t const growth = std::max<std::size_t>(oldcap / 2, 1);
+        if (oldcap > max_size - growth)
+            return max_size;
+        return oldcap + growth;
     }
 
     void expand_cap() {
