@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
 #include <memory>
 #include <utility>
 
@@ -117,6 +118,24 @@ TEST_CASE("Vector queue of int") {
     REQUIRE(q.back() == 45);
     q.pop(); // (-, -, -)
     REQUIRE(q.empty());
+}
+
+TEST_CASE("Vector queue grows from any copied capacity") {
+    for (int n = 1; n < 20; ++n) {
+        vector_queue<int> q;
+        for (int i = 0; i < n; ++i)
+            q.push(i);
+        auto p = q; // Capacity n + 1
+        for (int i = n; i < 3 * n + 3; ++i) {
+            p.push(i);
+            REQUIRE(p.size() == static_cast<std::size_t>(i) + 1);
+        }
+        for (int i = 0; i < 3 * n + 3; ++i) {
+            REQUIRE(p.front() == i);
+            p.pop();
+        }
+        REQUIRE(p.empty());
+    }
 }
 
 TEST_CASE("Vector queue of shared_ptr") {
